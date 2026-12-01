@@ -1,8 +1,9 @@
 """Small user store (ADR 0053, ADR 0061): favourites and the minimal account record.
 
-Holds only what the app needs: a user id, provider, display name, optional e-mail (Google), the time first/last seen,
-and the favourite clubs. No password, no phone number, no token. A guest id is a random value kept in the session
-cookie.
+Holds only what the app needs: a user id, provider, display name, optional e-mail (Google), the time first seen and the
+time of the last sign-in (`last_seen` is written at sign-in only, never per page view), the plan, and the favourite
+clubs. No password, no phone number, no token. A guest id is a random value kept in the session cookie; guest records
+are deleted once no cookie can reach them (`purge_expired_guests`, ADR 0099).
 
 Two backends with the same SQL:
 - SQLite file `artifacts/users.sqlite` (or `FORECAST_USER_DB`); never committed. On a host with an ephemeral disk the file is
@@ -17,7 +18,7 @@ import sqlite3
 import urllib.error
 import urllib.request
 from contextlib import closing
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -29,6 +30,9 @@ SCHEMA_STATEMENTS = (
 )
 ADD_PLAN_COLUMN = "ALTER TABLE users ADD COLUMN plan TEXT NOT NULL DEFAULT 'free'"
 TIMEOUT_SECONDS = 10
+# ADR 0099: guest rows/favourites older than this are unreachable (the guest cookie lives 30 days) and are deleted.
+# 30 days of cookie life + 5 days of grace; a test pins it above the cookie lifetime.
+GUEST_RETENTION_DAYS = 35
 
 
 class StoreError(RuntimeError):
@@ -238,3 +242,28 @@ class UserStore:
                 ("DELETE FROM users WHERE uid=?", (uid,)),
             ]
         )
+
+    def profile(self, uid: str) -> tuple[str, str | None] | None:
+        """(display name, e-mail) of a stored user, None when there is no record (ADR 0099: the cookie no longer carries them)."""
+        (res,) = self._run([("SELECT name, email FROM users WHERE uid=?", (uid,))])
+        return (res.rows[0][0], res.rows[0][1]) if res.rows else None
+
+    def purge_expired_guests(self, now: datetime | None = None) -> dict[str, int | str]:
+        """Delete guest records that no session can reach any more (ADR 0099). Idempotent.
+
+        A guest id lives only in its session cookie, which is signed once at guest sign-in and expires `session.MAX_AGE`
+        (30 days) later; re-issuing a legacy cookie keeps the original expiry. So every guest row and favourite older than
+        30 days belongs to an expired cookie. `GUEST_RETENTION_DAYS` adds a grace period on top. Signed-in (Google/Apple)
+        users are never touched here: their data stays until they delete it."""
+        cutoff = ((now or datetime.now(UTC)) - timedelta(days=GUEST_RETENTION_DAYS)).isoformat()
+        favs, users = self._run(
+            [
+                (
+                    "DELETE FROM favorites WHERE uid LIKE 'guest:%' AND (added_at < ? OR uid IN "
+                    "(SELECT uid FROM users WHERE provider='guest' AND last_seen < ?))",
+                    (cutoff, cutoff),
+                ),
+                ("DELETE FROM users WHERE provider='guest' AND last_seen < ?", (cutoff,)),
+            ]
+        )
+        return {"favorites": favs.affected, "users": users.affected, "cutoff": cutoff}

@@ -15,7 +15,7 @@ Hazırlanma: 2026-11-02. Canlı kontroller aynı gün yapıldı (aşağıda).
 | Web sitesi | https://mac-tahmin-eight.vercel.app |
 | Gizlilik politikası | https://mac-tahmin-eight.vercel.app/gizlilik |
 | Kullanım koşulları | https://mac-tahmin-eight.vercel.app/kosullar |
-| Hesap / veri silme | https://mac-tahmin-eight.vercel.app/gizlilik (e-posta ile talep + uygulamada Profil > "Verilerimi sil") |
+| Hesap / veri silme | https://mac-tahmin-eight.vercel.app/hesap-silme (ADR 0099) |
 
 ## 2. Mağaza girişi
 
@@ -111,23 +111,43 @@ her işlevi açar; Google girişi yalnızca favorileri hesaba bağlar.
 - Dijital ürün satın alma: Hayır.
 - **Kumar:** Gerçek parayla kumar: **Hayır**. Simüle kumar: **Hayır**. Kumarla ilgili içerik / referans soruluyorsa: **Evet** cevabı dürüst olandır (maç olasılıkları, piyasa oranlarından türetilen olasılıklar, "sorumlu oyun" uyarısı). Bu cevap yaş derecelendirmesini yükseltebilir; hedef kitle zaten 18+.
 
-**Veri güvenliği (Data safety):**
+**Veri güvenliği (Data safety):** ayrıntılı soru-cevap aşağıda, bölüm 4a (ADR 0099, 2026-12-01).
 
-| Soru | Cevap |
-|---|---|
-| Veri topluyor veya paylaşıyor mu? | Evet, topluyor. Üçüncü taraflarla **paylaşmıyor** (hizmet sağlayıcılar adına işleme paylaşım sayılmaz). |
-| Aktarımda şifreleme | Evet (HTTPS) |
-| Kullanıcı silme isteyebilir mi? | Evet (Profil > "Verilerimi sil", ya da e-posta) |
-| Kişisel bilgi: Ad | Toplanıyor, isteğe bağlı (Google girişi), amaç: Hesap yönetimi |
-| Kişisel bilgi: E-posta adresi | Toplanıyor, isteğe bağlı (Google girişi), amaç: Hesap yönetimi |
-| Kişisel bilgi: Kullanıcı kimlikleri | Toplanıyor (Google hesap kimliği / oturum kimliği), amaç: Hesap yönetimi, uygulama işlevselliği |
-| Kişisel bilgi: Telefon numarası | **İşaretleme.** Telefonla giriş 2026-11-02'de tamamen kaldırıldı (ADR 0054 ek). |
-| Uygulama etkinliği: Diğer kullanıcı içeriği / işlemleri | Favori takımlar ve maçlar, amaç: Uygulama işlevselliği |
-| Konum, kişiler, fotoğraf, finans, sağlık, mesajlar, cihaz kimliği | Toplanmıyor |
-| Analitik / reklam | Yok |
+**Hesap silme URL'si:** `https://mac-tahmin-eight.vercel.app/hesap-silme` (herkese açık; uygulamada / web'de / e-postayla
+silme adımları, neyin silindiği, neyin kalabileceği).
 
-**Hesap silme:** Uygulama içinde hesap oluşturulabildiği için Play bir silme URL'si ister:
-`https://mac-tahmin-eight.vercel.app/gizlilik` (silme yöntemi ve e-posta adresi orada yazıyor).
+## 4a. Data safety formu: soru-cevap (ADR 0099)
+
+Play'in iki kavramı ayrıdır:
+- **Toplama (collection):** verinin uygulamadan cihaz dışına, bize veya bizim adımıza çalışan bir hizmet sağlayıcıya gitmesi.
+  Hizmet sağlayıcının (Vercel, Turso) bizim adımıza işlediği veri **toplanan** veri sayılır.
+- **Paylaşma (sharing):** verinin üçüncü bir tarafa kendi amacı için aktarılması. Bizim adımıza işleyen hizmet sağlayıcıya
+  aktarım **paylaşım sayılmaz**. Google ile girişte veri Google'dan bize gelir; biz Google'a kullanıcı verisi göndermeyiz.
+
+| # | Form sorusu / veri türü | Cevap | Gerekçe ve kod referansı |
+|---|---|---|---|
+| 1 | Uygulama gerekli kullanıcı veri türlerini topluyor veya paylaşıyor mu? | **Evet** (topluyor) | `src/web/store.py` `users` ve `favorites` tabloları |
+| 2 | Toplanan veriler aktarımda şifreleniyor mu? | **Evet** | Site yalnızca HTTPS; canlı yanıtta `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload` (2026-12-01); Turso bağlantısı yalnızca `https://` (`store.turso_endpoint`) |
+| 3 | Kullanıcılar verilerinin silinmesini isteyebilir mi? | **Evet** | Profil > "Verilerimi sil" (`routes.py` `/hesabi-sil` -> `UserStore.delete_user`), `/hesap-silme`, e-posta |
+| 4 | Kişisel bilgi > **Ad** | Toplanıyor · paylaşılmıyor · **isteğe bağlı** · geçici değil · amaç: **Hesap yönetimi** | Yalnızca Google ile girişte; `users.name`. Misafirde ad yok (`/giris/misafir` "Misafir" etiketi yazar) |
+| 5 | Kişisel bilgi > **E-posta adresi** | Toplanıyor · paylaşılmıyor · **isteğe bağlı** · amaç: **Hesap yönetimi** | Yalnızca Google ile girişte; `users.email`. Çerezde yok (ADR 0099, `session.py`) |
+| 6 | Kişisel bilgi > **Kullanıcı kimlikleri** | Toplanıyor · paylaşılmıyor · **zorunlu** · amaç: **Uygulama işlevselliği, Hesap yönetimi** | Her oturumun bir kimliği var: misafirde rastgele `guest:<hex>`, Google'da `google:<sub>`; `users.uid`, `favorites.uid`, oturum çerezi |
+| 7 | Uygulama etkinliği > **Diğer işlemler** (favori takımlar) | Toplanıyor · paylaşılmıyor · **isteğe bağlı** · amaç: **Uygulama işlevselliği** | `favorites(uid, team_id, added_at)`; yalnızca takım, maç favorisi yok |
+| 8 | Uygulama etkinliği > **Uygulama etkileşimleri** | **İşaretle (temkinli seçim)** · zorunlu · amaç: **Hesap yönetimi** | `users.created_at` ve `users.last_seen` (son giriş zamanı, yalnızca girişte yazılır). Sayfa gezinmesi kaydedilmez. Play bunu etkileşim saymayabilir; eksik beyan riskli olduğu için işaretlemek önerilir |
+| 9 | Misafir kullanıcı verisi | 6 ve 7 numaralı satırlar kapsar | Ad/e-posta yok; 35 gün sonra otomatik silinir (`UserStore.purge_expired_guests`, `GUEST_RETENTION_DAYS`) |
+| 10 | Konum (yaklaşık / kesin) | **Toplanmıyor** | Konum izni yok; IP'den konum çıkarılmaz. Vercel IP adresini barındırma kayıtlarında işler (gizlilik politikasında yazıyor); Play'in listesinde ayrı "IP adresi" türü yok. Belirsiz görürsen Play yardım sayfasına göre karar ver |
+| 11 | Finans, sağlık, mesajlar, fotoğraf/video, ses, dosyalar, takvim, kişiler, web geçmişi, cihaz kimlikleri | **Toplanmıyor** | Kodda yok; AAB manifestinde tehlikeli izin yok (aşağı bkz.) |
+| 12 | Uygulama bilgisi ve performansı (çökme, tanılama) | **Toplanmıyor** | Analitik/çökme SDK'sı yok; TWA yalnızca Chrome'u açar |
+| 13 | Hizmet sağlayıcılarla veri | **Paylaşım değil**, toplama olarak beyan edildi | Vercel (barındırma, ABD `iad1`), Turso (veritabanı), Google (giriş). Hepsi bizim adımıza |
+| 14 | Veriler üçüncü taraflarla paylaşılıyor mu? | **Hayır** | Satış, reklam ağı, analitik yok; veri kaynaklarına (football-data.org, openfootball, The Odds API, ESPN) kullanıcı verisi gitmiyor |
+| 15 | Reklam | **Yok** | Reklam SDK'sı / ağı yok |
+| 16 | Analitik | **Yok** | Analitik veya izleme çerezi yok (`sw.js` önbellek bile tutmuyor) |
+| 17 | Android izinleri | **Yalnızca uygulamanın kendi iç izni** | Yüklenen AAB'nin manifestinde tek `uses-permission`: `app.welliddia.tahmin.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (androidx iç izni, kullanıcıya sorulmaz). Konum, kamera, rehber, depolama, bildirim yok |
+| 18 | Hesap oluşturma | **Evet** (Google ile giriş kayıt oluşturur) | Bu yüzden silme URL'si zorunlu: `/hesap-silme` |
+| 19 | Hesabı silmeden bazı verileri silme | **Hayır** (isteğe bağlı) | Favori tek tek kaldırılabilir ama ayrı bir "veri silme" akışı yok |
+| 20 | Hedef kitle | **18 ve üzeri** | Giriş ekranı 18+ onayı, koşullar ve politika 18+ |
+| 21 | Uygulama erişimi | **Tüm işlevler özel erişim olmadan kullanılabilir** | "Misafir olarak devam et" her şeyi açar; giriş bilgisi gerekmez |
+| 22 | Bağımsız güvenlik incelemesi | **Hayır** | Yapılmadı |
 
 ## 5. Closed test
 
@@ -173,11 +193,12 @@ Eksik: `play_app_signing` parmak izi (ilk yüklemeden sonra eklenecek).
 
 ## 8. Bilinen açıklar
 
-- Gizlilik ve koşullar sayfaları kendilerini "taslak, hukuki danışmanlık değildir" diye tanımlıyor. Play bunu reddetmez,
-  ama yayından önce bir hukukçuya göstermek önerilir.
-- Giriş ekranında "Apple ile devam et" düğmesi web'de görünüyor ("henüz etkin değil"). Telefonla giriş kaldırıldı.
-  Android uygulamasında yapılandırılmadıkça gizlenir (9. bölüm).
-- Giriş ekranı "Altı lig" diyor; ligler: 5 büyük lig + Süper Lig = 6. Tutarlı.
+- Gizlilik, koşullar ve hesap silme metinleri 2026-12-01'de koddan doğrulanarak son hâline getirildi (ADR 0099); "taslak"
+  ibaresi kaldırıldı. Bir hukukçu tarafından gözden geçirilmedi; hukuki uygunluk iddia edilmiyor.
+- Doğrulanamayanlar: Turso veritabanının bölgesi (sırrı yalnızca GitHub/Vercel'de) ve Vercel'in log saklama süresi
+  (Vercel paneli). Politika bunları kesin bilgi olarak yazmıyor.
+- KVKK: yurt dışına aktarım için hukuki dayanak (açık rıza / standart sözleşme) metinde belirtilmedi; hukukçuya sorulmalı.
+- Giriş ekranında "Apple ile devam et" düğmesi web'de görünüyor ("henüz etkin değil"); Android uygulamasında gizlenir.
 
 ## 9. Politika riski: bahis içeriği
 
@@ -187,3 +208,26 @@ içeriğine dikkatle bakar; bu durumda incelemenin reddetme ihtimali vardır. Bu
 Uygulanan çözüm (ADR 0098 ek, 2026-11-02): Android uygulaması `/?app=android` ile açılır; uygulamada "Tavsiyeler" menüsü,
 ana sayfadaki "Öne çıkan tavsiyeler", maç sayfasındaki "Tavsiye" sekmesi ve yapılandırılmamış Apple giriş düğmesi
 gizlenir, `/tavsiyeler` ana sayfaya yönlenir. Web sitesi değişmez. Yeni başlangıç adresi için `.aab` yeniden üretilmeli.
+
+### Politika denetimi (2026-12-01, canlı site, Android modu, misafir oturumu)
+
+Android modunda (`/?app=android`, 412 px) gezildi: ana sayfa, ligler, maç sayfası (tüm sekmeler), profil ve bağlantılı sayfalar.
+
+- **Görünmeyen:** "Tavsiyeler" menüsü, ana sayfadaki "Öne çıkan tavsiyeler", maç sayfasındaki "Tavsiye" sekmesi;
+  `/tavsiyeler` ana sayfaya yönlenir. Dış bağlantı yok; bahis sitesine yönlendirme, kupon oluşturma, para yatırma yok.
+- **Görünen (bahisle ilişkili):** "Marketler" sekmesi ve "Beraberlikte iade" market adı ("bahis iade sayılır" notu);
+  oran verisi varsa Özet'te "Model ve piyasa" tablosu (komisyonu çıkarılmış piyasa olasılıkları); altbilgide
+  "oran verisi The Odds API'den ... Gamble Responsibly. 18+"; `/hakkinda` sayfasında "bahis önerileri düşük güvenle
+  sunulur" cümlesi ve "Sorumlu oyun" kartı; `/sunum` sayfasında "Bahis oranları (olasılığa çevrilir)".
+- **Gizleme yalnızca CSS:** "Tavsiye" sekmesinin HTML'i uygulamaya yine gönderiliyor (o gün incelenen maçta oran verisi
+  yoktu, bu yüzden "Stake ipucu" tablosu HTML'de de yoktu; oran varsa olur). Bu tek başına uyum kanıtı sayılmamalı.
+- **Web sitesi:** mağaza kaydındaki web sitesi adresi bahis önerilerini ve "Stake ipucu" tablosunu açıkça gösteriyor;
+  inceleme ekibi siteyi açabilir.
+
+**Olası ret nedenleri (doğrulanmadı, Google'ın kararı):** (1) bahis ipucu / oran içeriği nedeniyle gerçek parayla
+kumar politikası kapsamında değerlendirilme; (2) uygulama ile web arasında içerik farkı; (3) "Beraberlikte iade",
+"Marketler", "Gamble Responsibly" gibi bahis terimleri; (4) içerik derecelendirmesinde kumar referansı cevabı.
+
+**Sahibin kararı (önerilen sırayla):** (a) Play sürümü için bahis terimlerini ve tavsiye içeriğini sunucu tarafında
+hiç üretmemek ve aynı kuralı web'e de uygulamak (en düşük risk); (b) mevcut hâliyle kapalı teste çıkıp incelemenin
+geri bildirimini beklemek. Play politikasını atlatmaya yönelik bir mekanizma kurulmadı ve kurulmamalı.

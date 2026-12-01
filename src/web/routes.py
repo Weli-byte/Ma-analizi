@@ -34,6 +34,7 @@ from .logos import LogoIndex
 from .store import UserStore
 
 log = logging.getLogger(__name__)
+ASSETS = Path(__file__).resolve().parent / "assets"
 
 
 @lru_cache(maxsize=4)
@@ -173,13 +174,18 @@ def register(app: FastAPI, service, root, now_fn) -> None:
     def sw():
         return Response(SW, media_type="application/javascript")
 
+    def brand_icon(name: str, fallback: int) -> Response:
+        """The owner's app icon (src/web/assets, 2026-12-01); the generated ball icon only if the file is missing."""
+        f = ASSETS / name
+        return Response(f.read_bytes() if f.is_file() else icon_png(fallback), media_type="image/png")
+
     @app.get("/favicon.ico", include_in_schema=False)
     def favicon():
-        return Response(icon_png(192), media_type="image/png")
+        return brand_icon("icon-192.png", 192)
 
     @app.get("/icon-maskable-512.png", include_in_schema=False)
     def icon_maskable():
-        return Response(icon_png(512), media_type="image/png")  # the ball covers 60 % of the width: inside the 80 % safe zone of a maskable icon
+        return brand_icon("icon-maskable-512.png", 512)  # logo at 72 % of the width: inside the 80 % safe zone of a maskable icon
 
     @app.get("/.well-known/assetlinks.json", include_in_schema=False)
     def assetlinks():
@@ -195,7 +201,7 @@ def register(app: FastAPI, service, root, now_fn) -> None:
     def icon(size: int):
         if size not in (192, 512):
             return Response(status_code=404)
-        return Response(icon_png(size), media_type="image/png")
+        return brand_icon(f"icon-{size}.png", size)
 
     @app.get("/logo/team/{team_id}", include_in_schema=False)
     def team_logo(team_id: str):

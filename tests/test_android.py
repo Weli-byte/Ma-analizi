@@ -50,3 +50,20 @@ def test_app_mode_hides_tips_and_unconfigured_sign_in_only_through_css(tmp_path)
     assert "btn b-k no-app" not in pages.login_page({"google": True, "apple": True}, "cid", "aid")
     shell = pages.page("x", "")
     assert "<a href='/tavsiyeler' class=' no-app'>" in shell and "location.replace('/')" in shell
+
+
+def test_the_owners_icon_files_are_served(tmp_path):
+    """2026-12-01: the app icon comes from src/web/assets (512, 192, maskable 512), not the generated ball."""
+    from pathlib import Path
+
+    from fastapi.testclient import TestClient
+
+    from src.api.app import create_app
+
+    assets = Path(__file__).resolve().parents[1] / "src" / "web" / "assets"
+    c = TestClient(create_app(tmp_path, keys=[]))
+    for path, name in (("/icon-512.png", "icon-512.png"), ("/icon-192.png", "icon-192.png"),
+                       ("/icon-maskable-512.png", "icon-maskable-512.png"), ("/favicon.ico", "icon-192.png")):  # fmt: skip
+        r = c.get(path)
+        assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+        assert r.content == (assets / name).read_bytes(), path

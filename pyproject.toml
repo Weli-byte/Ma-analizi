@@ -11,7 +11,7 @@ dependencies = [
     "pydantic>=2.6,<3",
     "pyyaml>=6",
     "numpy>=1.26",
-    "duckdb>=1.0",
+    "duckdb>=1.0,<2.0.1",  # 2.0.1 changes the golden dataset_content_hash (PR #140); lift only with an ADR
     "tzdata",
     "pytz",
     "xgboost>=2",

@@ -17,7 +17,7 @@ def test_legal_pages_are_public_complete_and_translated(tmp_path):
     c = TestClient(create_app(tmp_path, keys=[]), follow_redirects=False)  # no session at all
     for path, needle in (("/gizlilik", "Gizlilik politikası"), ("/kosullar", "Kullanım koşulları")):
         r = c.get(path)
-        assert r.status_code == 200 and needle in r.text and "taslak" in r.text, path
+        assert r.status_code == 200 and needle in r.text and "taslak" not in r.text, path  # ADR 0099: final text
     privacy = pages.legal_page("privacy")
     assert "Misafir girişi" in privacy and "Verilerimi sil" in privacy
     en = translate_html(privacy)
@@ -204,11 +204,12 @@ def test_brand_contact_and_kvkk_sections_are_on_the_public_legal_pages(tmp_path)
     assert (
         "6698 sayılı" in privacy
         and "KVKK" in privacy
-        and "Vercel (ABD)" in privacy
+        and "Vercel" in privacy
+        and "ABD" in privacy
         and "Veri sorumlusu" in privacy
     )
     assert "Türkiye Cumhuriyeti hukukuna" in terms
-    assert privacy.index("Veri sorumlusu") < privacy.index("Bu belge hakkında")  # the draft notice stays last
+    assert privacy.index("Veri sorumlusu") < privacy.index("Son güncelleme")  # the last-updated date closes the text
     assert "<h1>Welliddia</h1>" in login and "Maç Tahmin" not in login
     assert c.get("/manifest.webmanifest").json()["name"] == "Welliddia"
     en = translate_html(privacy)

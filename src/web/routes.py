@@ -2,11 +2,14 @@
 signed-in); the data shown is derived values only. `/v1/*` keeps its own API-key rules."""
 
 import json
+import logging
 import re
 import secrets
 import struct
+import time
 import unicodedata
 import zlib
+from dataclasses import replace
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
@@ -29,6 +32,8 @@ from .brand import APP_NAME
 from .i18n import LANG_COOKIE, translate_html
 from .logos import LogoIndex
 from .store import UserStore
+
+log = logging.getLogger(__name__)
 
 
 @lru_cache(maxsize=4)
@@ -117,20 +122,40 @@ def register(app: FastAPI, service, root, now_fn) -> None:
     def user_of(request: Request):
         return session.verify(request.cookies.get(session.COOKIE))
 
-    def start(user: session.User, target: str = "/"):
-        r = RedirectResponse(target, 303)
-        r.set_cookie(
-            session.COOKIE,
-            session.sign(user),
-            max_age=session.MAX_AGE,
-            httponly=True,
-            samesite="lax",
-            secure=False,
-        )
+    def set_session(r: Response, user: session.User, expires_at: int | None = None) -> Response:
+        """The one place a session cookie is written: HttpOnly, SameSite=Lax, Secure added behind HTTPS (middleware below).
+        `expires_at` keeps an existing expiry (legacy cookie upgrade), so re-issuing never extends a session."""
+        value = session.sign(user, expires_at=expires_at)
+        max_age = session.MAX_AGE if expires_at is None else max(int(expires_at - time.time()), 0)
+        r.set_cookie(session.COOKIE, value, max_age=max_age, httponly=True, samesite="lax")
         return r
 
+    def start(user: session.User, target: str = "/"):
+        return set_session(RedirectResponse(target, 303), user)
+
+    def full(u: session.User) -> session.User:
+        """The session user with the display name / e-mail from the store (ADR 0099: the cookie carries neither)."""
+        if u.provider == "guest":
+            return replace(u, name="Misafir", email=None)
+        prof = store.profile(u.uid)
+        return replace(u, name=prof[0], email=prof[1]) if prof else replace(u, name="Kullanıcı", email=None)
+
     def plan_of(u) -> str:
-        return plans.effective_plan(u.email, store.plan(u.uid))
+        return plans.effective_plan(full(u).email, store.plan(u.uid))
+
+    last_purge = {"t": 0.0}
+
+    def purge_guests_now_and_then() -> None:
+        """ADR 0099: delete unreachable guest data at most every 6 hours per process, piggy-backed on guest sign-in
+        (the host has no scheduler). Idempotent; a store failure is logged (no personal data) and never blocks sign-in."""
+        if time.time() - last_purge["t"] < 6 * 3600:
+            return
+        last_purge["t"] = time.time()
+        try:
+            res = store.purge_expired_guests()
+            log.info("guest retention: removed %s guest rows, %s favourites", res["users"], res["favorites"])
+        except Exception as exc:  # noqa: BLE001 - reported, sign-in continues
+            log.warning("guest retention purge failed: %s", type(exc).__name__)
 
     def guarded(request: Request):
         """(user, redirect): the redirect goes to the login screen when there is no valid session."""
@@ -191,8 +216,9 @@ def register(app: FastAPI, service, root, now_fn) -> None:
 
     @app.post("/giris/misafir", include_in_schema=False)
     def guest():
-        user = session.User("guest", "Misafir", None, f"guest:{secrets.token_hex(8)}")
-        store.touch(user.uid, user.provider, user.name, user.email)
+        user = session.User("guest", uid=f"guest:{secrets.token_hex(8)}")
+        store.touch(user.uid, user.provider, "Misafir", None)
+        purge_guests_now_and_then()
         return start(user)
 
     @app.post("/giris/google", include_in_schema=False)
@@ -205,11 +231,8 @@ def register(app: FastAPI, service, root, now_fn) -> None:
         if user is None:
             return JSONResponse({"error": "invalid google credential"}, 401)
         store.touch(user.uid, user.provider, user.name, user.email)
-        r = JSONResponse({"ok": True})
-        r.set_cookie(
-            session.COOKIE, session.sign(user), max_age=session.MAX_AGE, httponly=True, samesite="lax"
-        )
-        return r
+        purge_guests_now_and_then()
+        return set_session(JSONResponse({"ok": True}), session.User(user.provider, uid=user.uid))
 
     @app.post("/giris/apple", include_in_schema=False)
     async def apple(request: Request):
@@ -221,11 +244,8 @@ def register(app: FastAPI, service, root, now_fn) -> None:
         if user is None:
             return JSONResponse({"error": "invalid apple credential"}, 401)
         store.touch(user.uid, user.provider, user.name, user.email)
-        r = JSONResponse({"ok": True})
-        r.set_cookie(
-            session.COOKIE, session.sign(user), max_age=session.MAX_AGE, httponly=True, samesite="lax"
-        )
-        return r
+        purge_guests_now_and_then()
+        return set_session(JSONResponse({"ok": True}), session.User(user.provider, uid=user.uid))
 
     @app.post("/cikis", include_in_schema=False)
     def logout():
@@ -234,6 +254,18 @@ def register(app: FastAPI, service, root, now_fn) -> None:
         return r
 
     # ------------------------------------------------------------------------------------------ language
+    @app.middleware("http")
+    async def upgrade_legacy_session(request: Request, call_next):
+        """ADR 0099: a valid cookie issued before ADR 0099 still carries the name and e-mail; re-issue it without them and
+        with the SAME expiry. Registered before `secure_cookies`, so the re-issued cookie also gets Secure behind HTTPS."""
+        resp = await call_next(request)
+        legacy = session.needs_upgrade(request.cookies.get(session.COOKIE))
+        if legacy and not any(
+            k.lower() == b"set-cookie" and v.startswith(session.COOKIE.encode() + b"=") for k, v in resp.raw_headers
+        ):
+            set_session(resp, *legacy)
+        return resp
+
     @app.middleware("http")
     async def secure_cookies(request: Request, call_next):
         """Behind HTTPS (directly or through a proxy that sets X-Forwarded-Proto) every cookie we set is marked Secure."""
@@ -281,7 +313,7 @@ def register(app: FastAPI, service, root, now_fn) -> None:
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
     def home(request: Request):
         u, redirect = guarded(request)
-        return redirect or pages.home_page(u.name, upcoming(), now_fn(), logos, store.favorites(u.uid))
+        return redirect or pages.home_page(full(u).name, upcoming(), now_fn(), logos, store.favorites(u.uid))
 
     @app.get("/ligler", response_class=HTMLResponse, include_in_schema=False)
     def leagues(request: Request):
@@ -354,7 +386,7 @@ def register(app: FastAPI, service, root, now_fn) -> None:
     @app.get("/profil", response_class=HTMLResponse, include_in_schema=False)
     def profile(request: Request):
         u, redirect = guarded(request)
-        return redirect or pages.profile_page(u, plan_of(u))
+        return redirect or pages.profile_page(full(u), plan_of(u))
 
     @app.get("/basari-kaydi", response_class=HTMLResponse, include_in_schema=False)
     def track(request: Request):
@@ -400,7 +432,7 @@ def register(app: FastAPI, service, root, now_fn) -> None:
         if not base:
             return Response(status_code=400)
         urls = "".join(
-            f"<url><loc>{base}{p}</loc></url>" for p in ("/giris", "/gizlilik", "/kosullar", "/sunum")
+            f"<url><loc>{base}{p}</loc></url>" for p in ("/giris", "/gizlilik", "/kosullar", "/hesap-silme", "/sunum")
         )
         xml = f"<?xml version='1.0' encoding='UTF-8'?><urlset xmlns='http://www.sitemaps.org/schemas/sitemap/0.9'>{urls}</urlset>"
         return Response(xml, media_type="application/xml")
@@ -412,6 +444,10 @@ def register(app: FastAPI, service, root, now_fn) -> None:
     @app.get("/kosullar", response_class=HTMLResponse, include_in_schema=False)
     def terms():
         return pages.legal_page("terms")
+
+    @app.get("/hesap-silme", response_class=HTMLResponse, include_in_schema=False)
+    def account_deletion():  # public on purpose: Google Play asks for a deletion page reachable without the app (ADR 0099)
+        return pages.deletion_page()
 
     @app.get("/hakkinda", response_class=HTMLResponse, include_in_schema=False)
     def about(request: Request):
@@ -466,6 +502,11 @@ def register(app: FastAPI, service, root, now_fn) -> None:
         u, redirect = guarded(request)
         if redirect:
             return redirect
+        # Only the signed-in session can delete, and only its own id. SameSite=Lax already keeps the cookie off cross-site
+        # POSTs; a foreign Origin is refused as well (defence in depth, ADR 0099).
+        origin = request.headers.get("origin")
+        if origin and urlparse(origin).netloc != request.headers.get("host", ""):
+            return PlainTextResponse("cross-site request refused", 403)
         store.delete_user(u.uid)
         r = RedirectResponse("/giris", 303)
         r.delete_cookie(session.COOKIE)

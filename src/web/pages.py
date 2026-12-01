@@ -310,7 +310,7 @@ def login_page(status: dict[str, bool], client_id: str | None, apple_id: str | N
         "<form class='guest' method='post' action='/giris/misafir'><button type='submit'>Misafir olarak devam et</button>"
         "<p style='font-size:12px;opacity:.85;margin-top:14px'>Devam ederek 18 yaşından büyük olduğunu onaylarsın. "
         "Bu uygulama bahis oynatmaz; yalnızca olasılık bilgisi verir. Kazanç garantisi yoktur.</p>"
-        "<p style='font-size:12px;margin-top:6px'><a href='/gizlilik'>Gizlilik</a> · <a href='/kosullar'>Koşullar</a></p></form></main></div>"
+        "<p style='font-size:12px;margin-top:6px'><a href='/gizlilik'>Gizlilik</a> · <a href='/kosullar'>Koşullar</a> · <a href='/hesap-silme'>Hesap silme</a></p></form></main></div>"
         "<script>"
         f"const ST={str(status).lower()};"
         "const WHY={google:'Google ile giriş henüz etkin değil (Google istemci kimliği ayarlanmadı).',"
@@ -1228,126 +1228,144 @@ def about_page() -> str:
     )  # fmt: skip
 
 
+# ADR 0099: the public legal texts. Every statement here is checked against the code (store.py, session.py, routes.py)
+# and the live deployment; a claim that could not be verified (e.g. the database region, the host's log retention) is
+# NOT stated as a fact. Changing what the app collects, keeps or shares means changing this text in the same change.
+LEGAL_UPDATED = "1 Aralık 2026"
+GOOGLE_PERMISSIONS_URL = "https://myaccount.google.com/permissions"
+GUEST_DATA_DAYS = 35  # keep equal to store.GUEST_RETENTION_DAYS (a test pins it)
+
 LEGAL = {
     "privacy": (
         "Gizlilik politikası",
         [
-            (
-                "p",
-                "Bu uygulama futbol maçları için istatistiksel olasılık bilgisi verir. Mümkün olduğunca az kişisel veri işler.",
-            ),
+            ("p", "Bu politika Welliddia web sitesi ve Welliddia Android uygulaması (app.welliddia.tahmin) için geçerlidir. Welliddia futbol maçları için istatistiksel olasılık bilgisi verir ve mümkün olduğunca az kişisel veri işler."),
+            ("p", "Android uygulaması aynı web sitesini Chrome üzerinden tam ekran açar; ek bir veri toplamaz ve cihazından izin (konum, kamera, rehber, dosyalar vb.) istemez."),
+            ("h", "Veri sorumlusu"),
+            ("who", ""),
             ("h", "Hangi verileri işliyoruz?"),
-            (
-                "li",
-                "Misafir girişi: hiçbir kişisel veri alınmaz; yalnızca tarayıcında imzalı bir oturum çerezi tutulur.",
-            ),
-            (
-                "li",
-                "Google ile giriş: Google'ın verdiği hesap kimliği, adın ve e-posta adresin. Şifren bize hiç ulaşmaz.",
-            ),
-            ("li", "Favori takımların ve maçların, hesabına bağlı olarak sunucudaki veritabanında saklanır."),
+            ("li", "Misafir girişi: rastgele bir misafir kimliği oluşturulur. Sunucudaki veritabanına bu kimlik, giriş türü (misafir), oluşturulma zamanı ve eklersen favori takımların kaydedilir. Adın, e-posta adresin veya cihaz bilgin alınmaz."),
+            ("li", "Google ile giriş: Google'ın verdiği hesap kimliği, adın ve e-posta adresin. Şifren bize hiç ulaşmaz."),
+            ("li", "Hesap kaydı: giriş türü (misafir veya Google), hesabın oluşturulma zamanı, son giriş zamanı ve plan bilgisi. Son giriş zamanı yalnızca giriş yaptığında güncellenir; hangi sayfalara baktığın kaydedilmez. Şu an herkes Ücretsiz plandadır ve ödeme alınmaz."),
+            ("li", "Favori takımlar: favorilere eklediğin takımlar ve eklenme zamanı. Maç favorisi diye bir veri tutulmaz."),
+            ("li", "Bağlantı verisi: siteyi açtığında IP adresin, tarayıcı ve cihaz bilgisi (user agent), istenen sayfa ve zamanı, sitenin çalışması için barındırma sağlayıcımız Vercel tarafından işlenir. Bizim kodumuz IP adresini veya tarayıcı bilgisini veritabanına yazmaz."),
+            ("h", "Bu verileri ne için kullanıyoruz?"),
+            ("li", "Giriş yapabilmen ve oturumunun açık kalması için."),
+            ("li", "Favori takımlarını sana göstermek için."),
+            ("li", "Sitenin güvenli ve çalışır durumda kalması için."),
+            ("h", "Çerezler ve tarayıcı depolama"),
+            ("li", "Oturum çerezi (mt_session): yalnızca giriş türünü, kullanıcı kimliğini ve bitiş zamanını içerir; adın ve e-posta adresin çerezde yoktur. İmzalıdır, JavaScript tarafından okunamaz (HttpOnly), yalnızca HTTPS üzerinden gönderilir ve 30 gün sonra geçersiz olur."),
+            ("li", "Dil çerezi (lang): Türkçe veya İngilizce tercihin, 1 yıl."),
+            ("li", "Android uygulamasında, sayfanın uygulama içinde açıldığı bilgisi tarayıcı sekmesinin geçici belleğinde (sessionStorage) tutulur ve sekme kapanınca silinir; kişisel veri içermez."),
+            ("li", "Giriş sayfası Google ile giriş düğmesini Google'dan yükler; Google kendi çerezlerini (örneğin NID) tarayıcına bırakabilir. Bunlar Google'ın gizlilik politikasına tabidir."),
             ("h", "Ne yapmıyoruz?"),
-            (
-                "li",
-                "Reklam göstermiyoruz, seni takip etmiyoruz, verini satmıyoruz veya üçüncü taraflarla pazarlama için paylaşmıyoruz.",
-            ),
-            (
-                "li",
-                "Analitik veya izleme çerezi kullanmıyoruz; kendi çerezlerimiz yalnızca oturum ve dil tercihidir. Giriş sayfası Google ile giriş düğmesini Google'dan yüklediği için Google kendi çerezlerini (örneğin NID) tarayıcına bırakabilir; bunlar Google'ın politikasına tabidir.",
-            ),
+            ("li", "Reklam göstermiyoruz, verini satmıyoruz ve pazarlama için kimseyle paylaşmıyoruz."),
+            ("li", "Analitik, reklam veya izleme aracı ve çerezi kullanmıyoruz."),
+            ("li", "Konum, rehber, fotoğraf, mesaj, ödeme veya cihaz kimliği gibi veriler toplamıyoruz."),
+            ("h", "Hizmet sağlayıcılar ve yurt dışına aktarım"),
+            ("p", "Verilerin yalnızca hizmeti çalıştırmak için, bizim adımıza çalışan aşağıdaki sağlayıcılarda işlenir. Bu sağlayıcılar Türkiye dışındadır, bu nedenle kişisel verilerin yurt dışında işlenir."),
+            ("li", "Vercel: siteyi barındırır; site sunucusu ABD'de (Washington, D.C. bölgesi) çalışır. Bağlantı verisini işler."),
+            ("li", "Google: Google ile girişi sağlar (ABD)."),
+            ("li", "Turso (libSQL): hesap kaydını ve favorilerini saklayan bulut veritabanı (yurt dışı)."),
+            ("p", "Maç, sonuç ve oran verisi aldığımız kaynaklara (football-data.org, openfootball, The Odds API, ESPN) senin hakkında hiçbir veri gönderilmez."),
+            ("h", "Saklama süresi"),
+            ("li", "Google hesabıyla oluşturulan kayıt ve favoriler: sen silene kadar saklanır."),
+            ("li", "Misafir verileri: misafir oturumu 30 gün sonra sona erer; ondan sonra o veriye kimse ulaşamaz. Bu yüzden misafir kaydı ve favorileri oluşturulmalarından 35 gün sonra, ardından gelen ilk otomatik temizlikte kalıcı olarak silinir."),
+            ("li", "Bağlantı verisi: Vercel'in kendi kayıtlarında, Vercel'in ayarlarına ve politikasına bağlı süre boyunca tutulur."),
             ("h", "Verilerini silme"),
-            (
-                "p",
-                'Profil sayfasındaki "Verilerimi sil" düğmesi hesabına bağlı tüm verileri (favoriler dahil) siler.',
-            ),
-            ("h", "Bu belge hakkında"),
-            (
-                "p",
-                "Bu metin bir taslaktır ve hukuki danışmanlık değildir; yayına almadan önce bir hukukçu tarafından gözden geçirilmelidir.",
-            ),
+            ("p", 'Profil sayfasındaki "Verilerimi sil" düğmesi hesabına bağlı tüm verileri (hesap kaydı ve favoriler) veritabanımızdan hemen ve kalıcı olarak siler. Uygulaman yoksa veya giriş yapamıyorsan yöntemler ve e-posta ile talep için:'),
+            ("link", "/hesap-silme|Hesap ve veri silme sayfası"),
+            ("h", "Güvenlik"),
+            ("p", "Site yalnızca HTTPS ile çalışır; veriler aktarım sırasında şifrelenir. Şifre saklamayız. Hesap verilerine yalnızca hizmeti işleten kişi erişir."),
+            ("h", "KVKK kapsamındaki haklarınız"),
+            ("p", "6698 sayılı Kişisel Verilerin Korunması Kanunu'nun 11. maddesi uyarınca; verilerinin işlenip işlenmediğini öğrenme, işlenmişse bilgi isteme, düzeltilmesini veya silinmesini isteme ve verilerinin aktarıldığı üçüncü kişileri bilme haklarına sahipsin. Başvurunu yukarıdaki e-posta adresine yapabilirsin."),
+            ("h", "Çocuklar"),
+            ("p", "Uygulama 18 yaşından küçükler için değildir ve bilerek 18 yaşından küçüklerin verisini işlemeyiz."),
+            ("h", "Değişiklikler"),
+            ("p", "Bu politika değişirse güncel metin bu sayfada yayımlanır ve aşağıdaki tarih güncellenir."),
+            ("date", ""),
         ],
     ),
     "terms": (
         "Kullanım koşulları",
         [
             ("p", "Bu uygulamayı kullanarak aşağıdaki koşulları kabul etmiş olursun."),
+            ("h", "Hizmet sağlayıcı"),
+            ("who", ""),
             ("h", "Bilgi amaçlıdır"),
-            (
-                "li",
-                "Gösterilen tahminler istatistiksel modellerin olasılık hesaplarıdır; kazanç garantisi vermez ve yatırım veya bahis tavsiyesi değildir.",
-            ),
+            ("li", "Gösterilen tahminler istatistiksel modellerin olasılık hesaplarıdır; kazanç garantisi vermez ve yatırım veya bahis tavsiyesi değildir."),
             ("li", "Uygulama bahis oynatmaz, bahis aracılığı yapmaz ve para kabul etmez."),
-            (
-                "li",
-                'Geçmiş testlerde hiçbir model piyasa oranlarını geçemedi; "bahis önerisi" bölümü yalnızca araştırma amaçlıdır.',
-            ),
+            ("li", 'Geçmiş testlerde hiçbir model piyasa oranlarını geçemedi; "bahis önerisi" bölümü yalnızca araştırma amaçlıdır.'),
             ("h", "Yaş sınırı ve sorumlu oyun"),
-            (
-                "li",
-                "Uygulama 18 yaş ve üzeri içindir. Bahis oynamak bağımlılık yapabilir; kaybetmeyi göze alamayacağın parayla oynama.",
-            ),
+            ("li", "Uygulama 18 yaş ve üzeri içindir. Bahis oynamak bağımlılık yapabilir; kaybetmeyi göze alamayacağın parayla oynama."),
             ("li", "Bulunduğun ülkede bahis yasaksa veya kısıtlıysa o kurallara uymak sana aittir."),
             ("h", "Veri ve doğruluk"),
-            (
-                "li",
-                "Veriler üçüncü taraf kaynaklardan gelir ve eksik veya geç olabilir; kadro, sakatlık ve hava durumu tahmine girmez.",
-            ),
+            ("li", "Veriler üçüncü taraf kaynaklardan gelir ve eksik veya geç olabilir; kadro, sakatlık ve hava durumu tahmine girmez."),
             ("li", "Hizmet olduğu gibi sunulur; kesintisiz veya hatasız çalışacağı garanti edilmez."),
-            ("h", "Bu belge hakkında"),
-            (
-                "p",
-                "Bu metin bir taslaktır ve hukuki danışmanlık değildir; yayına almadan önce bir hukukçu tarafından gözden geçirilmelidir.",
-            ),
+            ("h", "Kişisel veriler"),
+            ("link", "/gizlilik|Gizlilik politikası"),
+            ("h", "Uygulanacak hukuk"),
+            ("p", "Bu koşullar Türkiye Cumhuriyeti hukukuna tabidir."),
+            ("h", "Değişiklikler"),
+            ("p", "Koşullar değişirse güncel metin bu sayfada yayımlanır ve aşağıdaki tarih güncellenir."),
+            ("date", ""),
+        ],
+    ),
+    "deletion": (
+        "Hesap ve veri silme",
+        [
+            ("p", "Bu sayfa Welliddia web sitesi ve Welliddia Android uygulaması (app.welliddia.tahmin) hesaplarının ve verilerinin nasıl silineceğini anlatır. Silme talebi için uygulamayı yeniden yüklemen gerekmez."),
+            ("h", "Geliştirici"),
+            ("who", ""),
+            ("h", "1. Uygulamada veya sitede (hemen)"),
+            ("li", "Uygulamayı ya da siteyi aç ve giriş yap (Google hesabınla veya kullandığın misafir oturumuyla)."),
+            ("li", "Alttaki menüden Profil sayfasına git."),
+            ("li", '"Verilerimi sil" düğmesine dokun ve onayla.'),
+            ("li", "Hesap kaydın ve tüm favorilerin veritabanımızdan hemen ve kalıcı olarak silinir, oturumun kapanır."),
+            ("h", "2. Uygulaman yoksa"),
+            ("li", "Bir tarayıcıda siteyi aç, aynı Google hesabıyla giriş yap ve yukarıdaki adımları izle."),
+            ("link", "/giris|Giriş sayfası"),
+            ("h", "3. E-posta ile"),
+            ("li", 'Hesabına kayıtlı e-posta adresinden, konu satırına "Hesap silme" yazarak aşağıdaki adrese yaz.'),
+            ("li", "Başka birinin hesabının silinmesini önlemek için yalnızca hesaba kayıtlı e-posta adresinden gelen talepler işlenir; gerekirse ek doğrulama isteriz."),
+            ("li", "Talebin en geç 30 gün içinde yerine getirilir ve sana e-postayla bilgi verilir."),
+            ("contact", ""),
+            ("h", "Misafir hesapları"),
+            ("p", 'Misafir verisi yalnızca o tarayıcıdaki oturuma bağlıdır ve ad veya e-posta içermez; bu yüzden e-postayla kime ait olduğu doğrulanamaz. Misafir oturumu açıkken Profil sayfasındaki "Verilerimi sil" ile silebilirsin. Silmezsen misafir kaydı ve favorileri oluşturulmalarından 35 gün sonra, ardından gelen ilk otomatik temizlikte kalıcı olarak silinir.'),
+            ("h", "Neler silinir?"),
+            ("li", "Hesap kaydı: kullanıcı kimliği, giriş türü, ad, e-posta adresi, oluşturulma ve son giriş zamanı, plan bilgisi."),
+            ("li", "Tüm favori takımların."),
+            ("li", "Tarayıcındaki oturum çerezi."),
+            ("h", "Neler kalabilir?"),
+            ("li", "Veritabanımızda sana ait hiçbir kayıt kalmaz."),
+            ("li", "Barındırma sağlayıcısı Vercel'in teknik bağlantı kayıtları (IP adresi, tarayıcı bilgisi) Vercel'in kendi saklama süresi boyunca kalabilir; bunları tek tek silemeyiz."),
+            ("li", "Google hesabın silinmez. Welliddia'nın Google hesabına erişimini kaldırmak için Google hesap ayarlarındaki bağlantılı uygulamalar sayfasını kullan:"),
+            ("ext", GOOGLE_PERMISSIONS_URL),
+            ("date", ""),
         ],
     ),
 }
 
 
 def legal_blocks(kind: str) -> tuple[str, list[tuple[str, str]]]:
-    """The draft texts plus the sections that carry the owner's identity, contact and the KVKK rights (Türkiye)."""
+    """The legal texts with the owner's identity and contact filled in (`who`, `contact`) and the last-updated date."""
     title, base = LEGAL[kind]
-    base = list(base)
-    tail = base[-2:]  # "About this document" heading + the draft notice stay last
-    base = base[:-2]
-    who = f"Veri sorumlusu: {OWNER} ({APP_NAME}). İletişim ve veri silme talepleri: {CONTACT_EMAIL}"
-    if kind == "privacy":
-        extra = [
-            ("h", "Veri sorumlusu"),
-            ("p", who),
-            ("h", "Verilerin nerede işleniyor?"),
-            (
-                "li",
-                "Site Vercel (ABD) üzerinde çalışır ve Google ile giriş Google (ABD) üzerinden yapılır; kişisel verilerin yurt dışındaki bu hizmet sağlayıcılarda işlenebilir.",
-            ),
-            (
-                "li",
-                "Hesap kaydın ve favorilerin, bulut üzerinde barındırılan Turso (libSQL) veritabanında saklanır; bu hizmet sağlayıcı yurt dışındadır.",
-            ),
-            ("h", "Saklama süresi"),
-            (
-                "p",
-                'Hesap verilerin, sen silene kadar saklanır. Profil sayfasındaki "Verilerimi sil" düğmesiyle ya da yukarıdaki e-posta adresine yazarak silebilirsin.',
-            ),
-            ("h", "KVKK kapsamındaki haklarınız"),
-            (
-                "p",
-                "6698 sayılı Kişisel Verilerin Korunması Kanunu'nun 11. maddesi uyarınca; verilerinin işlenip işlenmediğini öğrenme, işlenmişse bilgi isteme, düzeltilmesini veya silinmesini isteme ve verilerinin aktarıldığı üçüncü kişileri bilme haklarına sahipsin. Başvurunu yukarıdaki e-posta adresine yapabilirsin.",
-            ),
-            ("h", "Çocuklar"),
-            ("p", "Uygulama 18 yaşından küçükler için değildir."),
-        ]
-    else:
-        extra = [
-            ("h", "Hizmet sağlayıcı"),
-            ("p", who),
-            ("h", "Uygulanacak hukuk"),
-            ("p", "Bu koşullar Türkiye Cumhuriyeti hukukuna tabidir."),
-        ]
-    return title, base + extra + tail
+    out: list[tuple[str, str]] = []
+    for tag, text in base:
+        if tag == "who":
+            out.append(("p", f"{OWNER} ({APP_NAME}), {COUNTRY}"))
+            out.append(("p", f"İletişim ve veri silme talepleri: {CONTACT_EMAIL}"))
+        elif tag == "contact":
+            out.append(("p", f"E-posta: {CONTACT_EMAIL}"))
+        elif tag == "date":
+            out.append(("p", f"Son güncelleme: {LEGAL_UPDATED}"))
+        else:
+            out.append((tag, text))
+    return title, out
 
 
 def legal_page(kind: str) -> str:
-    """Public privacy / terms pages (a Google consent screen needs reachable URLs). DRAFTS, not legal advice."""
+    """Public privacy / terms / account-deletion pages: reachable without a session (Google sign-in and Google Play need them)."""
     title, blocks = legal_blocks(kind)
     out, items = [], []
 
@@ -1361,12 +1379,25 @@ def legal_page(kind: str) -> str:
             items.append(f"<li>{e(text)}</li>")
             continue
         flush()
-        out.append(f"<b>{e(text)}</b>" if tag == "h" else f"<p>{e(text)}</p>")
+        if tag == "h":
+            out.append(f"<b>{e(text)}</b>")
+        elif tag == "link":
+            href, label = text.split("|", 1)
+            out.append(f"<p><a href='{e(href)}'>{e(label)}</a></p>")
+        elif tag == "ext":
+            out.append(f"<p><a href='{e(text)}' rel='noopener' target='_blank'>{e(text)}</a></p>")
+        else:
+            out.append(f"<p>{e(text)}</p>")
     flush()
     out.append(
         f"<p class='note'>{e(OWNER)} · <a href='mailto:{e(CONTACT_EMAIL)}'>{e(CONTACT_EMAIL)}</a> · {e(COUNTRY)}</p>"
     )
     return page(title, "<div class='card'>" + "".join(out) + "</div>", "profile", back="/giris")
+
+
+def deletion_page() -> str:
+    """Public account-deletion page (Google Play's data-deletion requirement, ADR 0099)."""
+    return legal_page("deletion")
 
 
 LOCKED_TAB = (
@@ -1389,6 +1420,7 @@ def profile_page(user, plan: str = "free") -> str:
         "<a href='/sunum'><div class='row'>Proje özeti <span>›</span></div></a>"
         "<a href='/gizlilik'><div class='row'>Gizlilik politikası <span>›</span></div></a>"
         "<a href='/kosullar'><div class='row'>Kullanım koşulları <span>›</span></div></a>"
+        "<a href='/hesap-silme'><div class='row'>Hesap ve veri silme <span>›</span></div></a>"
         "<form method='post' action='/hesabi-sil' onsubmit=\"return confirm('Hesabına bağlı tüm veriler (favoriler) silinecek. Emin misin?')\">"
         "<button class='row' style='width:100%;background:none;border:0;font:inherit;color:#c62828;text-align:left;cursor:pointer'>Verilerimi sil</button></form>"
         "<form method='post' action='/cikis'><button class='row' style='width:100%;background:none;border:0;font:inherit;color:#c62828;text-align:left;cursor:pointer'>Çıkış yap</button></form></div>"

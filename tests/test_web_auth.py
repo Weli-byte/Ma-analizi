@@ -7,8 +7,8 @@ from src.web.session import User
 
 
 def test_cookie_round_trips_and_rejects_tampering_expiry_and_garbage():
-    token = session.sign(User("google", "Veli", "v@example.com"), now=1000.0)
-    assert session.verify(token, now=1001.0) == User("google", "Veli", "v@example.com")
+    token = session.sign(User("google", "Veli", "v@example.com", "google:1"), now=1000.0)
+    assert session.verify(token, now=1001.0) == User("google", uid="google:1")  # ADR 0099: no name/e-mail in the cookie
     assert session.verify(token, now=1000.0 + session.MAX_AGE + 1) is None  # expired
     payload, sig = token.rsplit(".", 1)
     assert session.verify(payload + "x." + sig, now=1001.0) is None  # payload changed
@@ -22,8 +22,8 @@ def test_cookie_round_trips_and_rejects_tampering_expiry_and_garbage():
 
 def test_a_cookie_signed_with_another_secret_is_refused(monkeypatch):
     monkeypatch.setenv("FORECAST_SESSION_SECRET", "secret-one")
-    token = session.sign(User("guest", "Misafir"))
-    assert session.verify(token) == User("guest", "Misafir")
+    token = session.sign(User("guest", uid="guest:a"))
+    assert session.verify(token) == User("guest", uid="guest:a")
     monkeypatch.setenv("FORECAST_SESSION_SECRET", "secret-two")
     assert session.verify(token) is None
 
